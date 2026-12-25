@@ -148,11 +148,16 @@ define("packages/game-data/index", ["require", "exports"], function (require, ex
 define("packages/game-core/index", ["require", "exports", "packages/game-data/index", "packages/game-data/index"], function (require, exports, index_js_1, index_js_2) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
+    exports.openingScenes = void 0;
     exports.simulate = simulate;
     exports.solution = solution;
     __exportStar(index_js_2, exports);
+    exports.openingScenes = [
+        { order: 'rfl', act: 'mane', goal: '鬃毛飞走' },
+        { order: 'rmf', act: 'tangle', goal: '蛙猴撞头' }
+    ];
     // A seat hears only its immediate left neighbour. Each pet calls once for one beat.
-    function simulate(seats, level) {
+    function simulate(seats, level, cinematic = false) {
         var _a, _b;
         const times = [];
         for (const [i, id] of seats.entries()) {
@@ -164,17 +169,18 @@ define("packages/game-core/index", ["require", "exports", "packages/game-data/in
         const total = times.filter(t => t <= level.time).length;
         const photo = times.filter(t => t === level.time).length;
         const pass = total >= level.total;
-        const bonuses = [photo >= level.photo, level.star === 'b' ? wake > level.time : times[seats.indexOf(level.star)] === level.time];
+        const scene = cinematic ? exports.openingScenes[index_js_1.levels.indexOf(level)] : undefined;
+        const bonuses = [photo >= level.photo, scene ? seats.join('') === scene.order : level.star === 'b' ? wake > level.time : times[seats.indexOf(level.star)] === level.time];
         return { times, wake, total, photo, pass, bonuses, stars: pass ? 1 + bonuses.filter(Boolean).length : 0 };
     }
-    function solution(level, current) {
+    function solution(level, current, cinematic = false) {
         const order = current.slice();
         let best, distance = Infinity;
         function visit(i, d) {
             if (d >= distance)
                 return;
             if (i === order.length) {
-                if (simulate(order, level).stars === 3) {
+                if (simulate(order, level, cinematic).stars === 3) {
                     best = order.slice();
                     distance = d;
                 }
@@ -191,7 +197,7 @@ define("packages/game-core/index", ["require", "exports", "packages/game-data/in
         return best;
     }
 });
-define("packages/game-core/comedy", ["require", "exports", "packages/game-data/index"], function (require, exports, index_js_3) {
+define("packages/game-core/comedy", ["require", "exports", "packages/game-core/index"], function (require, exports, index_js_3) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.medals = exports.badges = exports.pages = exports.jokes = void 0;
@@ -215,6 +221,8 @@ define("packages/game-core/comedy", ["require", "exports", "packages/game-data/i
         jump: ['两位去哪了', '猴宝「跳出画面也要学！」', '蛙仔在快门那拍叫，猴宝紧跟右边'],
         late: ['迟到的尖叫', '鹦仔「怎么都下车了？」', '让鹦仔接到叫声，却赶不上快门'],
         splash: ['舌尖上的邻居', '蛙仔「抱歉，舌头忘系安全带！」', '蛙仔叫时右边还有乘客'],
+        mane: ['队长的尊严', '狮队长「谁看见我的头发了？」', '第一关，让蛙仔对着狮队长尖叫'],
+        tangle: ['模仿是有代价的', '兔桃「你俩连撞头都要同步？」', '第二关，让猴宝夹在兔桃和蛙仔之间'],
         reverse: ['喊反啦', '蛙仔「我在你左边！再喊一次！」', '蛙仔坐第一，兔桃坐第二，试试失手']
     };
     exports.pages = Object.keys(exports.jokes);
@@ -256,6 +264,9 @@ define("packages/game-core/comedy", ["require", "exports", "packages/game-data/i
         const seats = order.join(''), acts = [];
         const { times, wake } = result;
         const monkey = order.indexOf('m'), lion = order.indexOf('l');
+        const scene = index_js_3.openingScenes.find(entry => entry.order === seats);
+        if (scene)
+            acts.push(scene.act);
         if (memory.front >= 3 && order[0] === 'r')
             acts.push('letter');
         else if (memory.front === 2 && order[0] === 'r')
@@ -324,6 +335,9 @@ define("packages/game-core/comedy", ["require", "exports", "packages/game-data/i
             title = '迟到的尖叫';
         if (acts.includes('jump'))
             title = '两位去哪了';
+        const opening = index_js_3.openingScenes.find(entry => acts.includes(entry.act));
+        if (opening)
+            title = exports.jokes[opening.act][0];
         return { title, chaos, awkward };
     }
 });
@@ -337,9 +351,10 @@ define("packages/game-core/session", ["require", "exports", "packages/game-core/
         }
         get collected() { return Object.keys(this.memory.book).length; }
         get lesson() {
+            var _a, _b;
             if (!this.park || this.index > 2 || this.scores[this.index] || this.skipped.includes(this.index) || this.mode !== 'ready')
                 return;
-            const target = ['rfl', 'rmf', 'blrf'][this.index];
+            const target = (_b = (_a = index_js_4.openingScenes[this.index]) === null || _a === void 0 ? void 0 : _a.order) !== null && _b !== void 0 ? _b : 'blrf';
             const first = this.order.findIndex((v, i) => v !== target[i]);
             const second = this.order.findIndex(v => v === target[first]);
             let next = first;
@@ -367,6 +382,8 @@ define("packages/game-core/session", ["require", "exports", "packages/game-core/
             }
             if (!r.bonuses[0])
                 return '快门早了？第 ' + l.time + ' 秒还差 ' + (l.photo - r.photo) + ' 只同框';
+            if (this.cinematic && index_js_4.openingScenes[this.index])
+                return this.index === 0 ? '让狮队长坐在蛙仔右边，留心他的鬃毛！' : '把猴宝夹在兔桃和蛙仔中间试试';
             return l.star === 'b' ? '小熊「谁叫醒我啦？」两边都要安静' : index_js_4.cast[l.star].name + '「我错过快门啦！」要在第 ' + l.time + ' 秒叫';
         }
         get cueStart() { return this.cinematic ? 2.1 : .85; }
@@ -390,7 +407,11 @@ define("packages/game-core/session", ["require", "exports", "packages/game-core/
             return '弯道接力';
         }
         get level() { return index_js_4.levels[this.index]; }
-        get bonus() { return this.level.star === 'b' ? '小熊不醒' : index_js_4.cast[this.level.star].name + '上镜尖叫'; }
+        get bonus() {
+            if (this.cinematic && index_js_4.openingScenes[this.index])
+                return index_js_4.openingScenes[this.index].goal;
+            return this.level.star === 'b' ? '小熊不醒' : index_js_4.cast[this.level.star].name + '上镜尖叫';
+        }
         get score() { return this.scores.reduce((a, b) => a + b, 0); }
         get last() { return this.index === index_js_4.levels.length - 1; }
         get flash() { return this.mode === 'photo' ? Math.max(0, 1 - this.elapsed / 400) : 0; }
@@ -493,7 +514,7 @@ define("packages/game-core/session", ["require", "exports", "packages/game-core/
             this.progress = 0;
             this.beat = -1;
             this.panel = null;
-            this.result = (0, index_js_4.simulate)(order, this.level);
+            this.result = (0, index_js_4.simulate)(order, this.level, this.cinematic);
             this.message = message !== null && message !== void 0 ? message : (this.index === 0 ? '让兔桃坐 1 号，蛙仔坐 2 号' : this.level.name + ' · 从 1 号座向右传 →');
         }
         choose(i) {
@@ -667,7 +688,7 @@ define("packages/game-core/session", ["require", "exports", "packages/game-core/
                         this.ready(this.history.pop(), '已撤销上次换座');
                     break;
                 case 'tip': {
-                    const answer = (0, index_js_4.solution)(this.level, this.order);
+                    const answer = (0, index_js_4.solution)(this.level, this.order, this.cinematic);
                     if (!answer)
                         break;
                     const i = this.order.findIndex((v, j) => answer[j] !== v);
@@ -880,11 +901,11 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
         c.textBaseline = 'middle';
         c.fillText(t, x, y);
     }
-    function pet(id, yell, sleep, blink, phase, animated = false, failed = false, gaze = 0) {
+    function pet(id, yell, sleep, blink, phase, animated = false, failed = false, gaze = 0, bald = false) {
         const color = index_js_6.cast[id].color;
         const rim = 'rgba(86,60,72,0.5)';
         const pulse = animated ? Math.sin(phase * (yell ? 9 : 3)) : 0;
-        if (id === 'l')
+        if (id === 'l' && !bald)
             for (let i = 0; i < 10; i++)
                 oval((32 + 2 * pulse) * Math.sin(i * tau / 10), (30 + 2 * pulse) * Math.cos(i * tau / 10), 15, 15, '#ed8033');
         if (animated && id === 'm') {
@@ -1086,8 +1107,112 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
             oval(x, base + 143 + Math.cos(x) * 26, 60, 59, '#219b93');
         box(0, base + 155, w, h, 0, '#219b93');
     }
+    function ease(v) {
+        const u = Math.min(1, Math.max(0, v));
+        return u * u * (3 - 2 * u);
+    }
+    function impact(x, y, scale) {
+        c.save();
+        c.translate(x, y);
+        c.scale(scale, scale);
+        for (let i = 0; i < 7; i++) {
+            c.rotate(tau / 7);
+            polygon([-3, -10, 0, -24, 3, -10], '#ffdf45', '#ab472b');
+        }
+        c.restore();
+    }
+    // The two riders share a local coordinate system during the hug. Their arms,
+    // tongue and faces follow the same spring, even on a paused or exported frame.
+    function pileup(x, leftY, rightY, s, m) {
+        const t = m.seconds - 2.1, still = m.reduced;
+        const hug = ease(t / .48);
+        const loop = ease((t - 1) / .32);
+        const spring = ease((t - 1.22) / .42);
+        const hit = ease((t - 1.49) / .19);
+        const land = ease(m.brake * 1.65);
+        const lift = (still ? 10 * hit : 45 * Math.sin(spring * 2.08)) * (1 - land);
+        const gap = 55 - 13 * hug - 10 * hit + land * 9;
+        const dy = (rightY - leftY) / s * (1 - hug) / 2;
+        const tilt = still ? 0 : Math.sin(t * 23) * .05;
+        c.save();
+        c.translate(x, (leftY + rightY) / 2);
+        c.scale(s, s);
+        c.translate(0, -71 - lift);
+        for (const side of [-1, 1]) {
+            const monkey = side === -1;
+            c.save();
+            c.translate(side * gap, side * dy);
+            c.rotate(-side * (hug * .15 + hit * .21) + tilt);
+            if (hit && !still)
+                c.scale(1 - .12 * hit, .99 + .10 * hit);
+            pet(monkey ? 'm' : 'f', t >= 1 && land < .6, false, false, still ? 0 : t, true, false, -side * 3);
+            if (t < 1 && monkey) {
+                // A silent gasp before the monkey's delayed call.
+                for (const z of [-1, 1]) {
+                    oval(z * 15, -5, 9, 10, white, ink, 1);
+                    oval(z * 15 + 4, -4, 3.5, 5, ink);
+                }
+                oval(0, 12, 10, 9, '#ffe0ae');
+                oval(0, 12, 6, 7, ink);
+                oval(-31, -13, 4, 8, '#75dafa', white, 1);
+            }
+            if (land > .6 && monkey) {
+                for (const z of [-1, 1]) {
+                    oval(z * 15, -5, 9, 10, white);
+                    c.beginPath();
+                    c.arc(z * 15, -5, 7, t, t + 5.6);
+                    c.strokeStyle = ink;
+                    c.lineWidth = 3;
+                    c.stroke();
+                }
+            }
+            c.restore();
+        }
+        // Monkey reaches across the safety bar and hooks both paws round Frog.
+        for (const side of [-1, 1]) {
+            const start = -gap + 22, end = start + hug * (gap * 2 - 22 + side * 24);
+            const y = 17 + side * 5;
+            for (const [color, width] of [[ink, 12], ['#e78a48', 8]]) {
+                c.beginPath();
+                c.moveTo(start, y - dy);
+                c.quadraticCurveTo(0, y + 17, end, y + dy);
+                c.strokeStyle = color;
+                c.lineWidth = width;
+                c.stroke();
+            }
+            oval(end, y + dy, 9, 8, '#ffcb94', ink);
+        }
+        if (loop > 0) {
+            const reach = gap - (gap * 2 + 32) * loop;
+            for (const [color, width] of [['#a42c55', 11], ['#ff799e', 7]]) {
+                c.beginPath();
+                c.moveTo(gap - 4, 9);
+                c.quadraticCurveTo(0, 37, reach, 8);
+                if (loop > .7)
+                    c.quadraticCurveTo(reach - 16, -11, reach + 40 * (loop - .7) / .3, 1);
+                c.strokeStyle = color;
+                c.lineWidth = width;
+                c.stroke();
+            }
+        }
+        if (hit > .1 && land < .7)
+            impact(0, -29, 1);
+        c.restore();
+    }
+    function flyingMane(x, y, s, m) {
+        const u = ease((m.seconds - 2.34) / .5);
+        c.save();
+        c.translate(x - s * 55 * u, y - s * (72 + u * 58 + (m.reduced ? 0 : 18 * Math.sin(u * Math.PI))));
+        c.scale(s * (1 - .38 * u), s * (1 - .38 * u));
+        c.rotate(m.reduced ? 0 : -u * 3.6);
+        for (let i = 0; i < 10; i++) {
+            const a = i * tau / 10;
+            oval(32 * Math.sin(a), 30 * Math.cos(a), 15, 15, '#ed8033', '#b85926', 1);
+        }
+        c.restore();
+    }
     function draw(ctx, t, a) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o;
         start(ctx);
         const { width: w, height: h, center, base, size, order, times, wake, beat, progress, selected, drag } = a;
         const n = order.length, s = size / 110, rolling = progress > 0 && progress < 1;
@@ -1099,8 +1224,11 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
         const camera = path && !(m === null || m === void 0 ? void 0 : m.reduced) ? path.elevation(0) * size * .24 + flight * 2.5 * Math.sin(t * 56) : 0;
         const brake = (_b = m === null || m === void 0 ? void 0 : m.brake) !== null && _b !== void 0 ? _b : 0;
         const stopped = brake > .56;
-        const jump = ((_c = a.acts) === null || _c === void 0 ? void 0 : _c.includes('jump')) && beat === times[order.indexOf('f')] && brake < .32;
-        const splash = ((_d = a.acts) === null || _d === void 0 ? void 0 : _d.includes('splash')) && beat === times[order.indexOf('f')] && !brake;
+        const mane = !!m && ((_c = a.acts) === null || _c === void 0 ? void 0 : _c.includes('mane')) && m.seconds >= 2.34;
+        const tangle = !!m && ((_d = a.acts) === null || _d === void 0 ? void 0 : _d.includes('tangle'));
+        const hugging = tangle && m.seconds >= 2.1;
+        const jump = ((_e = a.acts) === null || _e === void 0 ? void 0 : _e.includes('jump')) && beat === times[order.indexOf('f')] && brake < .32;
+        const splash = ((_f = a.acts) === null || _f === void 0 ? void 0 : _f.includes('splash')) && beat === times[order.indexOf('f')] && !brake;
         backdrop(w, h, t, base - camera, scroll, a.economy);
         const wave = Math.sin(progress * Math.PI);
         const track = (x) => base - camera + size * .37 + (a.cover ? size * .34 * Math.sin((x - center) / size + .09 * Math.sin(t)) : path ? size * path.elevation((x - center) / size) : s * (11 * Math.cos((x - center) / size * .73) + wave * 37 * Math.sin((x - center + travel) / size * .68)));
@@ -1126,14 +1254,14 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                 label(name, x, y - size * 1.38, Math.max(9, 13 * s), white);
             }
         }
-        if (rolling && ((_e = a.motion) === null || _e === void 0 ? void 0 : _e.seconds) !== 1.55 && !((_f = a.motion) === null || _f === void 0 ? void 0 : _f.reduced) && !a.economy)
+        if (rolling && ((_g = a.motion) === null || _g === void 0 ? void 0 : _g.seconds) !== 1.55 && !((_h = a.motion) === null || _h === void 0 ? void 0 : _h.reduced) && !a.economy)
             for (let i = 0; i < 14; i++) {
                 const x = (i * 163 - travel * 2 + 100 * (w + 100)) % (w + 100) - 100, y = base + Math.cos(i * 3.5) * size * .75;
                 line([x, y, x + 67, y], 'rgba(255,255,255,0.68)', 3);
             }
         for (let i = 0; i < n; i++) {
             const id = order[i], x = center + (i - (n - 1) / 2) * size;
-            const loud = stopped ? id === 'p' && !!((_g = a.acts) === null || _g === void 0 ? void 0 : _g.includes('late')) : times[i] === beat, active = i === selected;
+            const loud = stopped ? id === 'p' && !!((_j = a.acts) === null || _j === void 0 ? void 0 : _j.includes('late')) : times[i] === beat, active = i === selected;
             const airborne = jump && (id === 'f' || id === 'm');
             const gone = airborne && (progress === 1 || !!m && m.seconds - 2.1 - beat > .56);
             c.save();
@@ -1148,13 +1276,13 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
             }
             box(-45, -65, 90, 49, 15, '#933d40', ink, 3);
             box(-40, -60, 80, 40, 11, '#5b3443');
-            if (!(active && drag) && !gone) {
+            if (!(active && drag) && !gone && !(hugging && id !== 'r')) {
                 c.save();
                 c.translate(0, -67 + (active ? -11 : 0) + (loud ? -8 + Math.sin(t * 35) * 3 : Math.sin(t * 3 + i * 2) * 2));
                 c.rotate(loud ? .075 * Math.sin(t * 38) : .035 * Math.sin(t * 2 + i));
                 if (a.motion && !a.motion.reduced) {
                     const breath = Math.sin(t * 3 + i);
-                    if (a.settle && ((_h = a.landed) === null || _h === void 0 ? void 0 : _h.includes(i))) {
+                    if (a.settle && ((_k = a.landed) === null || _k === void 0 ? void 0 : _k.includes(i))) {
                         const squash = .17 * a.settle * Math.cos((1 - a.settle) * Math.PI * 2);
                         c.scale(1 + squash, 1 - squash);
                     }
@@ -1173,7 +1301,7 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                     c.rotate(-lift * .13);
                 }
                 const acts = a.acts;
-                const pulse = ((_j = a.motion) === null || _j === void 0 ? void 0 : _j.reduced) ? 0 : Math.sin(t * 9);
+                const pulse = ((_l = a.motion) === null || _l === void 0 ? void 0 : _l.reduced) ? 0 : Math.sin(t * 9);
                 if (m && !m.reduced) {
                     const lean = Math.min(1, m.seconds / 1.55) * Math.max(0, 1 - (m.seconds - 1.55) * 2);
                     const pitch = Math.sin(Math.min(1, brake * 1.65) * Math.PI);
@@ -1214,11 +1342,62 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                 }
                 if (innocent)
                     c.rotate(order[i - 1] === 'b' ? .27 : -.27);
-                if (protesting)
+                if (protesting && beat < 0)
                     c.rotate(pulse * .21);
                 if ((acts === null || acts === void 0 ? void 0 : acts.includes('reverse')) && id === 'f' && beat >= 0)
                     c.rotate(.24);
-                pet(id, loud && !innocent, id === 'b' && beat < wake, !innocent && (t + i * .63) % 4 < .1, t + i, !!a.motion || !!a.cover, a.failed && !innocent && !mimic);
+                const copying = tangle && id === 'm' && m.seconds > .25 && m.seconds < 1.3;
+                const caught = tangle && id === 'm' && m.seconds >= 1.3;
+                const sideEye = tangle && id === 'r' && m.seconds >= 3.1;
+                if (copying) {
+                    if (!m.reduced)
+                        c.translate(4 * Math.sin(t * 53), 0);
+                    for (const z of [-1, 1]) {
+                        c.save();
+                        c.translate(z * 14, -23);
+                        c.rotate(z * .22);
+                        oval(0, -15, 9, 22, '#ffb5c5', ink);
+                        oval(0, -15, 4, 15, '#f77c98');
+                        c.restore();
+                    }
+                }
+                if (mane)
+                    c.rotate(m.reduced ? 0 : .28 * (1 - brake));
+                if (tangle && id === 'r' && m.seconds >= 1.15 && m.seconds < 2.1)
+                    c.rotate(.24);
+                const watching = id === 'r' && ((acts === null || acts === void 0 ? void 0 : acts.includes('mane')) || tangle && m.seconds >= 1.15);
+                const gaze = watching ? 4 : copying || id === 'l' && (acts === null || acts === void 0 ? void 0 : acts.includes('mane')) ? -4 : 0;
+                pet(id, loud && !innocent, id === 'b' && beat < wake, !innocent && !sideEye && (t + i * .63) % 4 < .1, t + i, !!a.motion || !!a.cover, a.failed && !innocent && !mimic, gaze, id === 'l' && !!mane);
+                if (sideEye) {
+                    for (const z of [-1, 1]) {
+                        oval(z * 15, -4, 10, 8, white);
+                        oval(z * 15 + 5, -4, 4, 5, ink);
+                        line([z * 15 - 10, -9, z * 15 + 9, -7], ink, 4);
+                    }
+                    box(-12, 6, 24, 8, 3, index_js_6.cast.r.color);
+                    line([-7, 10, 7, 10], ink, 2.5);
+                }
+                if (caught) {
+                    for (const z of [-1, 1])
+                        oval(z * 7, 12, 8, 7, '#ffce98', ink);
+                    label('?', 29, -37, 25, ink);
+                }
+                if (id === 'l' && (acts === null || acts === void 0 ? void 0 : acts.includes('mane'))) {
+                    if (mane) {
+                        oval(-10, -24, 10, 3, white);
+                        if (!acts.includes('shades'))
+                            for (const z of [-1, 1]) {
+                                oval(z * 15, -5, 10, 11, white, ink, 1);
+                                oval(z * 15 - 3, -8, 3, 4, ink);
+                            }
+                    }
+                    else if (m && m.seconds > .8 && beat < 0) {
+                        const reach = m.reduced ? 1 : Math.abs(Math.sin(t * 8));
+                        line([32, 19, 10 + reach * 16, 12], ink, 15);
+                        line([32, 19, 10 + reach * 16, 12], index_js_6.cast.l.color, 11);
+                        oval(10 + reach * 16, 12, 10, 9, index_js_6.cast.l.color, ink);
+                    }
+                }
                 if (m) {
                     if (id === 'b' && beat < wake) {
                         const bubble = 6 + 3 * Math.sin(t * 4) + (stopped ? 5 : 0);
@@ -1246,7 +1425,7 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                         }
                         if (m.crest !== undefined)
                             oval(0, 8 + 9 * Math.sin(m.crest * Math.PI), 5, 5, '#ff7789', ink);
-                        if (stopped)
+                        if (stopped && !sideEye)
                             for (const z of [-1, 1])
                                 oval(z * 18, 5, 4, 8, '#75dafa', white, 1);
                         if ((acts === null || acts === void 0 ? void 0 : acts.includes('letter')) && beat < 0) {
@@ -1299,7 +1478,7 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                     polygon([19, 0, 38, -7, 54, 0, 51, 14, 38, 26, 23, 14], '#199485', white);
                     label('★', 37, 7, 18, '#ffec81');
                 }
-                if (protesting)
+                if (protesting && !sideEye)
                     for (const z of [-1, 1])
                         oval(32 * z, -24 + pulse * 6, 9, 11, index_js_6.cast.r.color, ink);
                 if ((acts === null || acts === void 0 ? void 0 : acts.includes('duck')) && beat >= 1 && id === 'd') {
@@ -1334,14 +1513,15 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
             box(-48, -34, 96, 7, 2, '#ffd869');
             box(-50, -51, 100, 10, 5, '#21516b', ink);
             box(-47, -51, 94, 4, 2, '#87dbe2');
-            if (!gone)
+            const pawsBusy = hugging && id !== 'r' || id === 'l' && mane || id === 'r' && ((_m = a.acts) === null || _m === void 0 ? void 0 : _m.includes('front')) && !(tangle && beat === 1) || tangle && id === 'm' && m.seconds >= 1.3;
+            if (!gone && !pawsBusy)
                 for (const z of [-25, 25]) {
                     const jitter = id === 'l' && m && !m.reduced ? Math.sin(39 * t) * 4 : 0;
                     oval(z, -47 + jitter, 8, 7, index_js_6.cast[id].color, 'rgba(99,59,67,0.47)');
                     if (id === 'l' && m)
                         oval(z * 1.22, -18 - jitter, 7, 5, '#ffc45c', ink, 1);
                 }
-            if (id === 'r' && ((_k = a.acts) === null || _k === void 0 ? void 0 : _k.includes('cling')) && beat < 0) {
+            if (id === 'r' && ((_o = a.acts) === null || _o === void 0 ? void 0 : _o.includes('cling')) && beat < 0) {
                 line([22, -62, 47, -46, 58, -48], index_js_6.cast.r.color, 10);
                 oval(58, -48, 9, 9, index_js_6.cast.r.color, ink);
             }
@@ -1355,10 +1535,14 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                 polygon([-11, -151, 11, -151, 0, -139], '#ffde3d', ink);
             c.restore();
         }
+        if (hugging)
+            pileup(center + size * .5, track(center), track(center + size), s, m);
+        if (mane)
+            flyingMane(center + size, track(center + size), s, m);
         if (splash && m) {
             const i = order.indexOf('f'), x = center + (i - (n - 1) / 2) * size;
             const amount = progress === 1 || m.reduced ? 1 : Math.min(1, Math.max(0, (m.seconds - 2.1 - beat) * 4));
-            const end = x + size * .8 * amount;
+            const end = x + size * (mane ? 1 : .8) * amount;
             if (!jump || amount < .95) {
                 c.beginPath();
                 c.moveTo(x, track(x) - size * .56);
@@ -1369,7 +1553,9 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
                 c.strokeStyle = '#ff84a0';
                 c.lineWidth = 6 * s;
                 c.stroke();
-                oval(end, track(end) - size * .58, 6 * s, 5 * s, '#ff84a0');
+                oval(end, track(end) - size * .58, (mane ? 16 : 6) * s, (mane ? 9 : 5) * s, '#ff84a0');
+                if (mane && m.seconds < 2.58)
+                    impact(end, track(end) - size * .58, s);
             }
         }
         if (m && beat >= 0 && (jump || times.every(value => value === beat)) && !m.reduced) {
@@ -1393,6 +1579,8 @@ define("packages/game-renderer/art", ["require", "exports", "packages/game-data/
             const phase = a.motion.reduced ? .5 : Math.min(1, Math.max(0, (a.motion.seconds - 2.1 - beat) * 1.8));
             for (const signal of (0, coaster_js_1.signals)(order, times, wake, beat)) {
                 const x1 = center + (signal.from - (n - 1) / 2) * size, x2 = x1 + (signal.to - signal.from) * size;
+                if (mane || hugging && signal.from === 1)
+                    continue;
                 const y = Math.min(track(x1), track(x2)) - size * 1.03;
                 const dx = Math.sign(x2 - x1), start = x1 + dx * size * .16, end = x2 - dx * size * .16;
                 const color = signal.kind === 'block' ? '#9a4935' : signal.kind === 'wake' ? '#83519d' : '#006765';
@@ -1548,6 +1736,13 @@ define("packages/game-ui/view", ["require", "exports", "packages/game-data/index
             }
             if (s.crest)
                 caption = '咕咚……谁往下看了？';
+            if (motion && !ready) {
+                const t = motion.seconds;
+                if (acts.includes('mane'))
+                    caption = t < .95 ? '兔桃「队长，你真的不怕吗？」' : t < 2.1 ? '狮队长「看我的！一根毛都不会动。」' : t < 2.5 ? '蛙仔「呱——收不住了！」' : comedy_js_2.jokes.mane[1];
+                if (acts.includes('tangle'))
+                    caption = t < 1.3 ? '猴宝「看我学兔桃发抖！」' : t < 2.1 ? '猴宝「谁？我一直坐得好好的。」' : t < 3.1 ? '猴宝「蛙仔，借我抱一下！」' : t < 3.55 ? '蛙仔「舌头……打结了！」' : comedy_js_2.jokes.tangle[1];
+            }
             if (s.mode === 'photo' && s.elapsed > 800 && acts.includes('late'))
                 caption = comedy_js_2.jokes.late[1];
             const mw = Math.min(w, Math.max(190, caption.length * 15 + 36));
@@ -1689,7 +1884,7 @@ define("packages/game-ui/view", ["require", "exports", "packages/game-data/index
             if (comic) {
                 const card = (0, comedy_js_2.rating)(s.order, r, l.time, s.acts);
                 const [name, line] = joke ? comedy_js_2.jokes[joke] : [card.title, '尴尬指数 ' + card.awkward + '% · 混乱指数 ' + card.chaos + '%'];
-                const prefix = s.discoveries.length ? '新称号 · ' : '';
+                const prefix = s.discoveries.length && name.length < 6 ? '新称号 · ' : '';
                 this.text(prefix + name, headingX, y + 41, 15, teal, w - 194);
                 this.text(line, x + (split ? w / 4 : w / 2), y + 66, 14, ink, (split ? w / 2 : w) - 16);
             }
@@ -1728,7 +1923,7 @@ define("packages/game-ui/view", ["require", "exports", "packages/game-data/index
                     return;
                 }
                 this.button('card', '制卡', x + w - 112, y + 12, 56, 36);
-                const level = index_js_7.levels[index], result = (0, index_js_8.simulate)(order, level);
+                const level = index_js_7.levels[index], result = (0, index_js_8.simulate)(order, level, s.cinematic);
                 const acts = (_c = shot === null || shot === void 0 ? void 0 : shot.acts) !== null && _c !== void 0 ? _c : s.memory.captions[index];
                 const caption = book ? id : acts[0];
                 const height = h - 172, width = w - 30;
@@ -2240,6 +2435,7 @@ define("apps/web/sound", ["require", "exports", "packages/game-renderer/coaster"
             this.rail = -1;
             this.crest = false;
             this.afterStop = false;
+            this.previousSeconds = 0;
             this.mode = 'ready';
             this.beat = -1;
             this.enabled = true;
@@ -2354,6 +2550,27 @@ define("apps/web/sound", ["require", "exports", "packages/game-renderer/coaster"
                 this.play(['triangle', 145, 42, .048]);
             this.rail = joint;
             if (s.mode === 'ride') {
+                const cue = (at) => moving && this.previousSeconds < at && s.seconds >= at;
+                if (s.acts.includes('mane')) {
+                    if (cue(.98) || cue(1.37))
+                        this.play(['triangle', 174, 48, .09]);
+                    if (cue(2.34)) {
+                        this.play(['sine', 135, 49, .09]);
+                        this.play(['sine', 395, 1580, .35], .045);
+                    }
+                }
+                if (s.acts.includes('tangle')) {
+                    if (cue(1.3))
+                        this.play(['sine', 1150, 400, .11]);
+                    if (cue(2.51))
+                        this.play(['triangle', 220, 62, .13]);
+                    if (cue(3.21))
+                        this.play(['sine', 156, 880, .29]);
+                    if (cue(3.67)) {
+                        this.play(['triangle', 210, 56, .12]);
+                        this.play(['sine', 1460, 1280, .18], .04);
+                    }
+                }
                 if (this.mode !== 'ride')
                     this.play(['triangle', 90, 250, .25]);
                 if (s.beat >= 0 && (this.mode !== 'ride' || s.beat !== this.beat)) {
@@ -2384,6 +2601,7 @@ define("apps/web/sound", ["require", "exports", "packages/game-renderer/coaster"
                 this.play(['square', 670, 80, .055]);
             else if (s.mode === 'ready' && this.mode === 'ready' && this.order && s.order !== this.order)
                 this.play(['sine', 295, 125, .065]);
+            this.previousSeconds = s.mode === 'ride' ? s.seconds : 0;
             this.beat = s.beat;
             this.mode = s.mode;
             this.order = s.order;
@@ -2403,7 +2621,7 @@ define("apps/web/card", ["require", "exports", "packages/game-renderer/art", "pa
         const index = (_a = shot === null || shot === void 0 ? void 0 : shot.level) !== null && _a !== void 0 ? _a : (game.panel === 'album' ? game.photoIndex : game.index);
         const order = shot ? [...shot.seats] : game.panel === 'album' ? [...game.photos[index]] : game.order;
         const acts = (_b = shot === null || shot === void 0 ? void 0 : shot.acts) !== null && _b !== void 0 ? _b : (game.panel === 'album' ? game.memory.captions[index] : game.acts);
-        const level = index_js_10.levels[index], result = (0, index_js_10.simulate)(order, level);
+        const level = index_js_10.levels[index], result = (0, index_js_10.simulate)(order, level, true);
         const card = (0, comedy_js_3.rating)(order, result, level.time, acts);
         const joke = shot ? page : acts[0];
         const canvas = document.createElement('canvas');
@@ -2431,7 +2649,8 @@ define("apps/web/card", ["require", "exports", "packages/game-renderer/art", "pa
             order, times: result.times, wake: result.wake, selected: -1, beat: level.time, progress: 1, failed: !result.pass, acts,
             motion: { seconds: shutter, shutter, brake: 0, reduced: false } });
         c.restore();
-        text(joke ? comedy_js_3.jokes[joke][0] + ' · ' + comedy_js_3.jokes[joke][1] : level.name + ' · 快门第 ' + level.time + ' 秒', 863, 43);
+        const note = joke && comedy_js_3.jokes[joke];
+        text(note ? (note[0] === card.title ? '' : note[0] + ' · ') + note[1] : level.name + ' · 快门第 ' + level.time + ' 秒', 863, 43);
         text('叫过 ' + result.total + '/' + order.length + '   ·   同框 ' + result.photo + '   ·   ' + '★'.repeat(result.stars) + '☆'.repeat(3 - result.stars), 959, 48, '#bb512d');
         c.fillStyle = '#135f69';
         c.fillRect(0, 1040, 1080, 160);
