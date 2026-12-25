@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title></title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#72d4ed;touch-action:none;user-select:none;overscroll-behavior:none}
+canvas{display:block;width:100vw;height:100dvh}
+button{position:absolute;background:transparent;color:transparent;cursor:pointer;border:none;border-radius:12px;touch-action:none}
+button:focus-visible{outline:3px solid #134ea3;outline-offset:1px}
+button:hover{background:#ffffff24}
+#safe{position:absolute;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#status{position:absolute;left:-10000px}
+</style>
+<div id="safe"></div>
+<canvas id="sky"></canvas>
+<div id="controls"></div>
+<div id="status" role="status"></div>
+<script>(function(){
+"use strict";
+const modules=Object.create(null);
+function define(name,deps,init){
+ const exports={};
+ const args=deps.map(id=>{
+  if(id==="exports")return exports;
+  if(id==="require")return undefined;
+  if(!modules[id])throw Error("Missing module "+id);
+  return modules[id];
+ });
+ init(...args);
+ modules[name]=exports;
+}
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __exportStar = (this && this.__exportStar) || function(m, exports) {
+    for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
+};
+define("packages/game-data/index", ["require", "exports"], function (require, exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.levels = exports.cast = exports.title = void 0;
+    exports.title = '毛球飞车团';
+    exports.cast = {
+        r: { name: '兔桃', rule: '出发就叫', delay: 0, color: '#ffb5c5' },
+        f: { name: '蛙仔', rule: '立刻跟叫', delay: 0, color: '#94dc85' },
+        m: { name: '猴宝', rule: '晚 1 秒叫', delay: 1, color: '#ee9956' },
+        p: { name: '鹦仔', rule: '晚 2 秒叫', delay: 2, color: '#74cafa' },
+        l: { name: '狮队长', rule: '挡住叫声', delay: -1, color: '#ffd25b' },
+        b: { name: '小熊', rule: '邻座叫就醒', delay: -1, color: '#d89c7c' },
+        d: { name: '鸭梨', rule: '第 1 秒自叫', delay: 1, color: '#ffe56b' }
+    };
+    function ride(name, seats, time, total, photo, star, tip) {
+        return { name, seats: [...seats], time, total, photo, star, tip };
+    }
+    exports.levels = [
+        ride('第一声尖叫', 'frl', 0, 2, 2, 'r', '把兔桃换到最左边，让蛙仔紧跟它。'),
+        ride('慢半拍', 'mrf', 1, 3, 2, 'f', '猴宝要等一秒。谁能和它一起上镜？'),
+        ride('嘘，熊在睡', 'brlf', 0, 2, 2, 'b', '把狮队长放在尖叫的乘客和小熊之间。'),
+        ride('错过快门', 'pfmr', 2, 3, 2, 'p', '先让鹦仔等两秒，再让蛙仔接力。'),
+        ride('安静车厢', 'brflm', 1, 3, 2, 'b', '小熊坐最右，狮队长替它隔音。'),
+        ride('两位领唱', 'frmld', 1, 4, 3, 'd', '鸭梨会自己叫。让猴宝先接到兔桃的叫声。'),
+        ride('长长的回声', 'fmprl', 3, 4, 2, 'm', '鹦仔和猴宝一共等三秒，谁应该最后接力？'),
+        ride('午睡专列', 'drbflm', 1, 4, 3, 'b', '左边四位负责接力，右边两位负责安静。'),
+        ride('双重曝光', 'mpfrdl', 2, 5, 3, 'm', '让两个领唱各带一队，同时到达第 2 秒。'),
+        ride('全团毕业照', 'bfmrdpl', 2, 5, 3, 'b', '兔桃带鹦仔，鸭梨带猴宝。别忘了保护小熊。')
+    ];
+});
+define("packages/game-core/index", ["require", "exports", "packages/game-data/index", "packages/game-data/index"], function (require, exports, index_js_1, index_js_2) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.simulate = simulate;
+    exports.solution = solution;
+    __exportStar(index_js_2, exports);
+    // A seat hears only its immediate left neighbour. Each pet calls once for one beat.
+    function simulate(seats, level) {
+        var _a, _b;
+        const times = [];
+        for (const [i, id] of seats.entries()) {
+            const lag = index_js_1.cast[id].delay;
+            times.push(id === 'r' || id === 'd' ? lag : lag < 0 || i === 0 ? Infinity : times[i - 1] + lag);
+        }
+        const bear = seats.indexOf('b');
+        const wake = bear < 0 ? Infinity : Math.min((_a = times[bear - 1]) !== null && _a !== void 0 ? _a : Infinity, (_b = times[bear + 1]) !== null && _b !== void 0 ? _b : Infinity);
+        const total = times.filter(t => t <= level.time).length;
+        const photo = times.filter(t => t === level.time).length;
+        const pass = total >= level.total;
+        const bonuses = [photo >= level.photo, level.star === 'b' ? wake > level.time : times[seats.indexOf(level.star)] === level.time];
+        return { times, wake, total, photo, pass, bonuses, stars: pass ? 1 + bonuses.filter(Boolean).length : 0 };
+    }
+    function solution(level, current) {
+        const order = current.slice();
+        let best, distance = Infinity;
+        function visit(i, d) {
+            if (d >= distance)
+                return;
+            if (i === order.length) {
+                if (simulate(order, level).stars === 3) {
+                    best = order.slice();
+                    distance = d;
+                }
+                return;
+            }
+            for (let j = i; j < order.length; j++) {
+                ;
+                [order[i], order[j]] = [order[j], order[i]];
+                visit(i + 1, d + Number(order[i] !== current[i]));
+                [order[i], order[j]] = [order[j], order[i]];
+            }
+        }
+        visit(0, 0);
+        return best;
+    }
+});
+define("packages/game-core/session", ["require", "exports", "packages/game-core/index"], function (require, exports, index_js_3) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.Session = void 0;
+    class Session {
+        get level() { return index_js_3.levels[this.index]; }
+        get bonus() { return this.level.star === 'b' ? '小熊不醒' : index_js_3.cast[this.level.star].name + '上镜尖叫'; }
+        get score() { return this.scores.reduce((a, b) => a + b, 0); }
+        get last() { return this.index === index_js_3.levels.length - 1; }
+        get flash() { return this.mode === 'photo' ? Math.max(0, 1 - this.elapsed / 400) : 0; }
+        constructor(storage) {
+            this.storage = storage;
+            this.scores = index_js_3.levels.map(() => 0);
+            this.index = 0;
+            this.saved = true;
+            this.order = [];
+            this.result = (0, index_js_3.simulate)([], index_js_3.levels[0]);
+            this.history = [];
+            this.selected = -1;
+            this.mode = 'ready';
+            this.panel = null;
+            this.beat = -1;
+            this.progress = 0;
+            this.elapsed = 0;
+            this.slow = false;
+            this.message = '';
+            try {
+                const data = JSON.parse(storage.read() || '{}');
+                this.scores = this.scores.map((_, i) => { var _a; return [1, 2, 3].includes((_a = data === null || data === void 0 ? void 0 : data.scores) === null || _a === void 0 ? void 0 : _a[i]) ? data.scores[i] : 0; });
+                if (this.unlocked(data === null || data === void 0 ? void 0 : data.index))
+                    this.index = data.index;
+            }
+            catch (_a) {
+                this.saved = false;
+            }
+            this.ready([...this.level.seats]);
+        }
+        unlocked(i) { return Number.isInteger(i) && i >= 0 && i < index_js_3.levels.length && this.scores.slice(0, i).every(Boolean); }
+        save() {
+            try {
+                this.storage.write(JSON.stringify({ index: this.index, scores: this.scores }));
+                this.saved = true;
+            }
+            catch (_a) {
+                this.saved = false;
+            }
+        }
+        ready(order, message) {
+            this.order = order;
+            this.mode = 'ready';
+            this.selected = -1;
+            this.progress = 0;
+            this.beat = -1;
+            this.panel = null;
+            this.result = (0, index_js_3.simulate)(order, this.level);
+            this.message = message !== null && message !== void 0 ? message : (this.index === 0 ? '让兔桃坐 1 号，蛙仔坐 2 号' : this.level.name + ' · 从 1 号座向右传 →');
+        }
+        choose(i) {
+            if (this.panel || this.mode === 'ride' || !this.order[i])
+                return;
+            if (this.mode === 'photo')
+                this.ready(this.order);
+            if (i === this.selected) {
+                this.selected = -1;
+                this.message = '选择两只毛球交换座位';
+            }
+            else if (this.selected < 0) {
+                this.selected = i;
+                const pet = index_js_3.cast[this.order[i]];
+                this.message = pet.name + ' · ' + pet.rule + '，点另一只换座';
+            }
+            else {
+                const order = [...this.order];
+                this.history.push(this.order);
+                [order[i], order[this.selected]] = [order[this.selected], order[i]];
+                this.ready(order, '换好啦！按发车看连锁反应');
+            }
+        }
+        load(i) {
+            if (!this.unlocked(i))
+                return;
+            this.index = i;
+            this.history = [];
+            this.save();
+            this.ready([...this.level.seats]);
+        }
+        launch(slow = false) {
+            this.panel = null;
+            this.slow = slow;
+            this.mode = 'ride';
+            this.selected = -1;
+            this.beat = -1;
+            this.progress = 0;
+            this.elapsed = 0;
+            this.message = '抓紧啦，准备俯冲！';
+        }
+        act(id) {
+            if (id === 'reset') {
+                if (this.mode === 'ready' && this.order.some((v, i) => v !== this.level.seats[i]))
+                    this.history.push(this.order);
+                this.ready([...this.level.seats]);
+                return;
+            }
+            if (this.mode === 'ride')
+                return;
+            if (id.startsWith('level:'))
+                return this.load(Number(id.slice(6)));
+            if (id.startsWith('seat:'))
+                return this.choose(Number(id.slice(5)));
+            switch (id) {
+                case 'close':
+                    this.panel = null;
+                    break;
+                case 'map':
+                case 'help':
+                    this.panel = id;
+                    break;
+                case 'undo':
+                    if (this.history.length)
+                        this.ready(this.history.pop(), '已撤销上次换座');
+                    break;
+                case 'tip': {
+                    const answer = (0, index_js_3.solution)(this.level, this.order);
+                    if (!answer)
+                        break;
+                    const i = this.order.findIndex((v, j) => answer[j] !== v);
+                    this.message = i < 0 ? '已经能拿三星，发车吧！' : '试试交换 ' + (i + 1) + ' 号和 ' + (this.order.indexOf(answer[i]) + 1) + ' 号';
+                    break;
+                }
+                case 'go':
+                    if (this.mode === 'photo')
+                        this.panel = 'report';
+                    else
+                        this.launch();
+                    break;
+                case 'replay':
+                    this.launch(true);
+                    break;
+                case 'retry':
+                    this.ready(this.order, '保留当前排座，试试新组合');
+                    break;
+                case 'next':
+                    if (!this.result.pass)
+                        this.ready(this.order, this.level.tip);
+                    else if (this.last)
+                        this.panel = 'map';
+                    else
+                        this.load(this.index + 1);
+            }
+        }
+        tick(ms) {
+            if (this.panel || this.mode === 'ready')
+                return;
+            this.elapsed += ms;
+            if (this.mode === 'photo') {
+                if (this.elapsed >= 850 && this.elapsed - ms < 850)
+                    this.panel = 'report';
+                return;
+            }
+            const time = this.elapsed / (this.slow ? 1800 : 1000);
+            const next = Math.floor(time - .85);
+            this.progress = Math.min(1, time / (this.level.time + 1.6));
+            if (next !== this.beat && next <= this.level.time) {
+                this.beat = next;
+                const names = this.order.filter((_, i) => this.result.times[i] === next).map(id => index_js_3.cast[id].name);
+                this.message = '第 ' + next + ' 秒 · ' + (names.length ? names.join('、') + ' 在叫！' : '全车安静');
+            }
+            if (this.progress === 1) {
+                this.mode = 'photo';
+                this.beat = this.level.time;
+                this.elapsed = 0;
+                this.scores[this.index] = Math.max(this.scores[this.index], this.result.stars);
+                this.save();
+                this.message = '快门！同框尖叫 ' + this.result.photo + ' 只 · 累计 ' + this.result.total + ' 只';
+            }
+        }
+    }
+    exports.Session = Session;
+});
+define("packages/game-renderer/primitives", ["require", "exports"], function (require, exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.rounded = rounded;
+    function rounded(c, x, y, w, h, r) {
+        r = Math.min(w / 2, h / 2, r);
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+    }
+});
+define("packages/game-renderer/art", ["require", "exports", "packages/game-data/index", "packages/game-renderer/primitives"], function (require, exports, index_js_4, primitives_js_1) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.portrait = portrait;
+    exports.draw = draw;
+    exports.ghost = ghost;
+    let c;
+    const ink = '#26394b', white = '#fffdf2', coral = '#ff5543', tau = Math.PI * 2;
+    function fill(p, edge = '', w = 2) {
+        c.fillStyle = p;
+        c.fill();
+        if (edge) {
+            c.strokeStyle = edge;
+            c.lineWidth = w;
+            c.stroke();
+        }
+    }
+    function oval(x, y, a, b, p, edge = '', w = 2) {
+        c.save();
+        c.translate(x, y);
+        c.scale(a, b);
+        c.beginPath();
+        c.arc(0, 0, 1, 0, tau);
+        c.restore();
+        fill(p, edge, w);
+    }
+    function box(x, y, a, b, r, p, edge = '', w = 2) {
+        (0, primitives_js_1.rounded)(c, x, y, a, b, r);
+        fill(p, edge, w);
+    }
+    function polygon(points, color, edge = '') {
+        c.beginPath();
+        c.moveTo(points[0], points[1]);
+        for (let i = 2; i < points.length; i += 2)
+            c.lineTo(points[i], points[i + 1]);
+        c.closePath();
+        fill(color, edge);
+    }
+    function smile(x, y, mx, my, end, ey, width) {
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(mx, my, end, ey);
+        c.strokeStyle = ink;
+        c.lineWidth = width;
+        c.stroke();
+    }
+    function line(points, color, w) {
+        c.beginPath();
+        c.moveTo(points[0], points[1]);
+        for (let i = 2; i < points.length; i += 2)
+            c.lineTo(points[i], points[i + 1]);
+        c.strokeStyle = color;
+        c.lineWidth = w;
+        c.stroke();
+    }
+    function grad(y, end, ...colors) {
+        const g = c.createLinearGradient(0, y, 0, end);
+        colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+        return g;
+    }
+    function start(ctx) {
+        c = ctx;
+        c.lineJoin = c.lineCap = 'round';
+    }
+    function label(t, x, y, size, color) {
+        c.fillStyle = color;
+        c.font = 'bold ' + size + 'px sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(t, x, y);
+    }
+    function pet(id, yell, sleep, blink, phase) {
+        const color = index_js_4.cast[id].color;
+        const rim = 'rgba(86,60,72,0.5)';
+        if (id === 'l')
+            for (let i = 0; i < 10; i++)
+                oval(32 * Math.sin(i * tau / 10), 30 * Math.cos(i * tau / 10), 15, 15, '#ed8033');
+        for (const s of [-1, 1]) {
+            c.save();
+            c.scale(s, 1);
+            if (id === 'r') {
+                c.translate(15, -22);
+                c.rotate(.19 + Math.sin(phase) * .07);
+                oval(0, -14, 10, 24, color, rim);
+                oval(0, -15, 5, 16, '#f77c98');
+            }
+            if (id === 'm' || id === 'b' || id === 'l') {
+                const x = id === 'm' ? 35 : 25, y = id === 'm' ? -2 : -24;
+                oval(x, y, 13, 13, color, rim);
+                oval(x, y, 8, 8, '#a85e47');
+            }
+            if (id === 'f')
+                oval(20, -22, 16, 16, color, rim);
+            c.restore();
+        }
+        if (id === 'p' || id === 'd')
+            polygon([-8, -22, -9, -41, 1, -34, 14, -39, 10, -21], color, rim);
+        box(-36, -30, 72, 65, 29, grad(-30, 34, color, color, '#fff5cd'), rim);
+        if (id === 'm') {
+            oval(-13, 0, 17, 21, '#ffe0ae');
+            oval(13, 0, 17, 21, '#ffe0ae');
+            oval(0, 12, 25, 17, '#ffe0ae');
+            polygon([-8, -28, -11, -39, 4, -34, 11, -39, 9, -27, 0, -21], '#a95432');
+        }
+        if (id === 'b' || id === 'l')
+            oval(0, 9, 20, 14, '#fff0c8');
+        for (const s of [-1, 1]) {
+            c.save();
+            c.scale(s, 1);
+            const y = id === 'f' ? -22 : -5, x = id === 'f' ? 20 : 15;
+            if (id === 'f' || id === 'p')
+                oval(x, y, 11, 11, white);
+            if (sleep || blink || yell) {
+                c.translate(x, y);
+                if (yell)
+                    line([6, -5, -5, 0, 6, 4], ink, 3.5);
+                else
+                    smile(-6, 0, 0, 6, 6, 0, 3.5);
+            }
+            else {
+                oval(x, y, 4.6, 6.6, ink);
+                oval(x - 1, y - 2, 1.8, 2, white);
+            }
+            c.restore();
+            oval(23 * s, id === 'f' ? -6 : 5, 6, 3.5, 'rgba(255,119,132,0.67)');
+        }
+        if (id === 'p' || id === 'd')
+            oval(0, 5, id === 'd' ? 15 : 11, 8, '#ff9329', '#c56221');
+        if (yell) {
+            oval(0, 10, 12, 14, ink, '#743d42');
+            oval(0, 17, 8, 5, '#ff7894');
+            polygon([-6, -2, 6, -2, 5, 2, -5, 2], white);
+        }
+        else if (id === 'b' || id === 'l' || id === 'r') {
+            oval(0, 3, 4, 3, ink);
+            smile(-8, 8, -4, 14, 0, 7, 2);
+            smile(0, 7, 4, 14, 8, 8, 2);
+        }
+        else
+            smile(-7, 5, 0, 12, 7, 5, 2.4);
+        if (sleep)
+            label('z', 29, -36, 20, ink);
+    }
+    function portrait(ctx, id, x, y, size) {
+        start(ctx);
+        c.save();
+        c.translate(x, y);
+        c.scale(size / 110, size / 110);
+        pet(id, false, id === 'b', false, 0);
+        c.restore();
+    }
+    function backdrop(w, h, t, base) {
+        box(0, 0, w, h, 0, grad(0, h, '#4abcee', '#97e5f6', '#fff5c3', '#81ceb0'));
+        const unit = Math.max(.6, Math.min(w / 900, h / 730, 1.6));
+        for (let i = 0; i < 10; i++) {
+            const x = ((i * .337 * w + t * 3 * (i % 3 + 1)) % (w + 360)) - 180;
+            c.save();
+            c.translate(x, h * (.12 + (i * 7 % 10) * .044));
+            c.scale(unit, unit);
+            c.globalAlpha = .5 + .4 * (i % 2);
+            box(-85, -14, 170, 28, 14, white);
+            oval(-29, -18, 28, 26, white);
+            oval(9, -25, 38, 38, white);
+            oval(47, -14, 19, 18, white);
+            c.restore();
+        }
+        // Balloon and pennants
+        c.save();
+        c.translate(w * .16, base - h * .19 + Math.sin(t) * 5);
+        c.scale(unit, unit);
+        line([-16, 20, -7, 44, 7, 44, 16, 20], '#917462', 2);
+        box(-9, 41, 18, 14, 3, '#b57644');
+        oval(0, -4, 33, 38, '#fc7161');
+        oval(0, -4, 21, 38, '#fff5ce');
+        oval(0, -4, 9, 38, '#fc7161');
+        c.restore();
+        const radius = Math.min(w * .18, h * .17);
+        c.save();
+        c.translate(w * .83, base - h * .05);
+        line([-radius * .59, radius * 1.35, 0, -10, radius * .59, radius * 1.35], '#4fa5b7', 9);
+        c.rotate(t * .06);
+        for (let i = 0; i < 12; i++) {
+            c.rotate(tau / 12);
+            line([0, 0, 0, -radius], '#fff4d8', 3);
+            c.save();
+            c.translate(0, -radius);
+            c.rotate(-t * .06 - (i + 1) * tau / 12);
+            box(-12, -2, 24, 18, 6, ['#ed7062', '#ffd460', '#3eb5bc'][i % 3], white);
+            box(-8, 0, 16, 7, 3, '#e1faff');
+            c.restore();
+        }
+        for (const r of [.89, 1]) {
+            c.beginPath();
+            c.arc(0, 0, radius * r, 0, tau);
+            c.strokeStyle = white;
+            c.lineWidth = 4;
+            c.stroke();
+        }
+        oval(0, 0, 12, 12, coral, white, 4);
+        c.restore();
+        for (let k = 0; k < 2; k++) {
+            const col = k ? '#54c1a8' : '#85d5bf';
+            for (let i = 0; i <= w / 130 + 1; i++) {
+                const x = i * 130, y = base + k * 50 + Math.sin(i * 7 + k * 4) * 32;
+                oval(x, y + 100, 176, 112, col);
+                box(x - 75, y + 100, 150, h, 0, col);
+            }
+        }
+        for (let i = 0; i < Math.ceil(w / 380); i++) {
+            c.save();
+            c.translate(45 + i * 380, base + 40 + Math.cos(i * 13) * 34);
+            c.scale(unit, unit);
+            box(-72, 0, 144, 90, 3, '#fff1c8');
+            for (let j = 0; j < 7; j++) {
+                const x = -84 + j * 24, p = j % 2 ? '#fff5d8' : '#fa796b';
+                polygon([0, -70, x, 0, x + 24, 0], p);
+                box(x, -7, 24, 19, 8, p);
+            }
+            line([0, -70, 0, -96], white, 3);
+            polygon([0, -96, 33, -87, 0, -77], coral);
+            c.restore();
+        }
+        for (let x = -10; x < w + 55; x += 48)
+            oval(x, base + 143 + Math.cos(x) * 26, 60, 59, '#219b93');
+        box(0, base + 155, w, h, 0, '#219b93');
+    }
+    function draw(ctx, t, a) {
+        start(ctx);
+        const { width: w, height: h, center, base, size, order, times, wake, beat, progress, selected, drag } = a;
+        backdrop(w, h, t, base);
+        const n = order.length, s = size / 110, rolling = progress > 0 && progress < 1;
+        const travel = progress * size * 11;
+        const wave = Math.sin(progress * Math.PI);
+        const track = (x) => base + size * .37 + s * (11 * Math.cos((x - center) / size * .73) + wave * 37 * Math.sin((x - center + travel) / size * .68));
+        const pts = [];
+        for (let x = -(size * 2) + travel % size; x < w + size * 2; x += size) {
+            const y = track(x);
+            line([x, h, x, y, x + size, y + size * 1.2], '#16638a', 11 * s);
+            line([x, y, x - size, y + size * 1.2], '#3188a6', 7 * s);
+        }
+        for (let x = -15; x < w + 25; x += 6)
+            pts.push(x, track(x));
+        for (const [offset, color, thick] of [[11, '#194f71', 10], [8, '#51afc6', 4], [0, '#153e62', 9], [-2, '#f0fcff', 4]])
+            line(pts.map((v, i) => i % 2 ? v + offset * s : v), color, thick * s);
+        if (rolling)
+            for (let i = 0; i < 14; i++) {
+                const x = (i * 163 + travel * 2) % (w + 100) - 100, y = base + Math.cos(i * 3.5) * size * .75;
+                line([x, y, x + 67, y], 'rgba(255,255,255,0.68)', 3);
+            }
+        for (let i = 0; i < n; i++) {
+            const id = order[i], x = center + (i - (n - 1) / 2) * size;
+            const loud = times[i] === beat, active = i === selected;
+            c.save();
+            c.translate(x, track(x));
+            c.rotate(Math.atan((track(x + 5) - track(x - 5)) / 10));
+            c.scale(s, s);
+            if (i)
+                box(-64, -22, 28, 9, 3, ink);
+            for (const z of [-29, 29]) {
+                oval(z, -6, 10, 10, ink);
+                oval(z, -6, 5, 5, '#afebef');
+            }
+            box(-45, -65, 90, 49, 15, '#933d40', ink, 3);
+            box(-40, -60, 80, 40, 11, '#5b3443');
+            if (!(active && drag)) {
+                c.save();
+                c.translate(0, -67 + (active ? -11 : 0) + (loud ? -8 + Math.sin(t * 35) * 3 : Math.sin(t * 3 + i * 2) * 2));
+                c.rotate(loud ? .075 * Math.sin(t * 38) : .035 * Math.sin(t * 2 + i));
+                pet(id, loud, id === 'b' && beat < wake, (t + i * .63) % 4 < .1, t + i);
+                if (loud) {
+                    for (const z of [-1, 1])
+                        line([z * 36, -33, z * 44, -46], '#fffa8a', 6);
+                    label('!', 0, -53, 24, '#ed412a');
+                }
+                c.restore();
+            }
+            box(-49, -45, 98, 36, 14, grad(-45, -9, '#ff9360', '#ff5446', '#d73e37'), active ? '#ffeb53' : '#943339', active ? 6 : 2.5);
+            box(-48, -34, 96, 7, 2, '#ffd869');
+            box(-50, -51, 100, 10, 5, '#21516b', ink);
+            box(-47, -51, 94, 4, 2, '#87dbe2');
+            for (const z of [-25, 25])
+                oval(z, -47, 8, 7, index_js_4.cast[id].color, 'rgba(99,59,67,0.47)');
+            oval(0, -28, 14, 14, '#fff7dd', '#f8ab32', 3);
+            label(String(i + 1), 0, -27, 18, ink);
+            if (active)
+                polygon([-11, -151, 11, -151, 0, -139], '#ffde3d', ink);
+            c.restore();
+        }
+    }
+    function ghost(ctx, id, x, y, size, t) {
+        start(ctx);
+        c.save();
+        c.translate(x, y);
+        c.scale(size / 100, size / 100);
+        pet(id, false, false, false, t);
+        c.restore();
+    }
+});
+define("packages/game-ui/view", ["require", "exports", "packages/game-data/index", "packages/game-renderer/art", "packages/game-renderer/primitives"], function (require, exports, index_js_5, art_js_1, primitives_js_2) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.View = void 0;
+    const ink = '#193e57', teal = '#1b7785', cream = '#fffcef', red = '#f4523b', gold = '#ec8b16', pale = '#def1ec';
+    class View {
+        constructor(c) {
+            this.c = c;
+            this.controls = [];
+        }
+        box(x, y, w, h, r, color, shadow = false) {
+            const c = this.c;
+            if (shadow) {
+                (0, primitives_js_2.rounded)(c, x, y + 4, w, h, r);
+                c.fillStyle = color === red ? '#c7392e' : 'rgba(24,78,100,.22)';
+                c.fill();
+            }
+            (0, primitives_js_2.rounded)(c, x, y, w, h, r);
+            c.fillStyle = color;
+            c.fill();
+        }
+        text(s, x, y, size, color = ink, max = Infinity) {
+            const c = this.c;
+            c.font = 'bold ' + size + 'px sans-serif';
+            if (max !== Infinity) {
+                const width = c.measureText(s).width;
+                if (width > max)
+                    c.font = 'bold ' + Math.floor(size * max / width) + 'px sans-serif';
+            }
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillStyle = color;
+            c.fillText(s, x, y);
+        }
+        button(id, label, x, y, w, h, color = pale, enabled = true) {
+            if (!enabled)
+                this.c.globalAlpha = .52;
+            this.box(x, y, w, h, Math.min(15, h / 2), color, true);
+            this.text(label, x + w / 2, y + h / 2, color === red ? 20 : 16, color === red ? 'white' : ink, w - 8);
+            if (enabled)
+                this.controls.push({ id, label, x, y, w, h });
+            this.c.globalAlpha = 1;
+        }
+        paint(s, screen, time, drag) {
+            const c = this.c, { width, height, top, bottom } = screen;
+            this.controls = [];
+            const scale = Math.min(1, width / 355, Math.max(1, height - top - bottom) / 560);
+            const W = width / scale, H = height / scale, y0 = top / scale + 12;
+            const w = Math.min(W - 24, 820), x = (W - w) / 2, small = w < 635;
+            const n = s.order.length, rows = n > 4 && small ? 2 : 1, cols = Math.ceil(n / rows);
+            const cardH = rows === 2 ? 50 : small ? 84 : 92;
+            const dockH = 118 + rows * cardH + (rows - 1) * 7, dockY = H - bottom / scale - dockH - 16;
+            const ticket = y0 + 53, fieldTop = ticket + 80, room = dockY - fieldTop - 45;
+            const base = fieldTop + room * .62, size = Math.min(w / n, room * .48, 185);
+            const scene = { order: s.order, times: s.result.times, wake: s.result.wake, beat: s.beat, progress: s.progress, selected: s.selected };
+            const playing = s.mode === 'ride', ready = s.mode === 'ready', l = s.level;
+            c.save();
+            c.scale(scale, scale);
+            (0, art_js_1.draw)(c, s.mode === 'photo' ? 0 : time, { ...scene, width: W, height: H, center: W / 2, base, size, drag });
+            const logo = small ? 22 : 30;
+            this.text(index_js_5.title, x + logo * 2.6, y0 + 24, logo, '#206690');
+            this.text(index_js_5.title, x + logo * 2.6, y0 + 21, logo, cream);
+            this.box(x + w - 194, y0 + 3, 88, 36, 18, '#25789b');
+            this.text('★ ' + s.score + ' / ' + index_js_5.levels.length * 3, x + w - 150, y0 + 21, 15, '#fff295');
+            this.button('map', '选关', x + w - 98, y0, 48, 41, cream, !playing);
+            this.button('help', '?', x + w - 41, y0, 41, 41, cream, !playing);
+            this.box(x, ticket, w, 77, 20, cream, true);
+            this.box(x + 10, ticket + 10, 52, 57, 12, teal);
+            this.text('关卡', x + 36, ticket + 25, 12, cream);
+            this.text(String(s.index + 1).padStart(2, '0'), x + 36, ticket + 47, 22, cream);
+            this.text('让 ' + l.total + ' 只毛球叫过', W / 2, ticket + 26, small ? 19 : 23, ink, w - 143);
+            this.text('★ 同框尖叫 ' + l.photo + ' 只   ★ ' + s.bonus, W / 2, ticket + 53, small ? 13 : 16, teal, w - 137);
+            this.text('快门', x + w - 37, ticket + 24, 13, teal);
+            this.text('第 ' + l.time + ' 秒', x + w - 37, ticket + 49, 16, teal);
+            const mw = Math.min(w, Math.max(190, s.message.length * 15 + 36));
+            this.box((W - mw) / 2, dockY - 47, mw, 34, 17, 'rgba(22,59,81,.94)');
+            this.text(s.message, W / 2, dockY - 30, 15, 'white', mw - 20);
+            this.box(x, dockY, w, dockH, 22, cream, true);
+            this.text(ready ? '从左往右传 · 点两只或拖动换座' : l.name + ' · 第 ' + l.time + ' 秒拍照', x + 125, dockY + 23, 14, ink, 222);
+            this.button('tip', '提示', x + w - 71, dockY + 5, 61, 32, pale, ready);
+            const cellW = (w - 20 + 7) / cols - 7;
+            s.order.forEach((id, i) => {
+                const a = x + 10 + (i % cols) * (cellW + 7), b = dockY + 47 + Math.floor(i / cols) * (cardH + 7);
+                const pet = index_js_5.cast[id], picked = i === s.selected;
+                this.box(a, b, cellW, cardH, 13, picked ? '#f7aa21' : '#d7e6e2');
+                this.box(a + 2, b + 2, cellW - 4, cardH - 5, 11, picked ? '#fff1c1' : 'white');
+                if (rows === 1)
+                    (0, art_js_1.portrait)(c, id, a + cellW / 2, b + 23, 44);
+                this.text((i + 1) + ' ' + pet.name, a + cellW / 2, b + cardH - 32, 15, ink, cellW - 5);
+                this.text(pet.rule, a + cellW / 2, b + cardH - 14, 13, teal, cellW - 5);
+                if (!playing) {
+                    const target = { id: 'seat:' + i, label: (i + 1) + ' 号 ' + pet.name + ' ' + pet.rule };
+                    this.controls.push({ ...target, x: a, y: b, w: cellW, h: cardH });
+                    this.controls.push({ ...target, x: W / 2 + (i - n / 2) * size, y: base - size, w: size, h: size * 1.52 });
+                }
+            });
+            const bottomY = dockY + dockH - 58, side = (w - 40) / 4;
+            this.button('undo', '撤销', x + 10, bottomY, side, 44, pale, ready && s.history.length > 0);
+            this.button('go', playing ? '飞驰中' : ready ? '▶  发车！' : '看成绩', x + 20 + side, bottomY, side * 2, 44, red, !playing);
+            this.button('reset', '重排', x + w - 10 - side, bottomY, side, 44);
+            if (drag && s.selected >= 0)
+                (0, art_js_1.ghost)(c, s.order[s.selected], drag[0] / scale, drag[1] / scale, size, time);
+            if (s.flash) {
+                c.globalAlpha = s.flash;
+                this.box(0, 0, W, H, 0, 'white');
+                c.globalAlpha = 1;
+            }
+            if (s.panel) {
+                this.controls = [];
+                this.box(0, 0, W, H, 0, 'rgba(14,48,68,.65)');
+                const pw = Math.min(w, 450), ph = s.panel === 'map' ? 268 : s.panel === 'help' ? 372 : 504;
+                const left = (W - pw) / 2, topY = (H + (top - bottom) / scale - ph) / 2;
+                this.panel(s, left, topY, pw, ph);
+            }
+            c.restore();
+            return this.controls.map(v => ({ ...v, x: v.x * scale, y: v.y * scale, w: v.w * scale, h: v.h * scale }));
+        }
+        panel(s, x, y, w, h) {
+            const m = x + w / 2, c = this.c, r = s.result, l = s.level;
+            const heading = s.panel === 'map' ? '游乐园路线' : s.panel === 'help' ? '乘车指南' :
+                !r.pass ? '差一点，再试试' : s.last ? '全线通车！' : r.stars === 3 ? '完美合影！' : '到站啦！';
+            this.box(x, y, w, h, 24, cream, true);
+            this.text(heading, m, y + 32, 22);
+            this.button('close', '×', x + w - 49, y + 12, 36, 36);
+            if (s.panel === 'map') {
+                const col = (w - 26) / 5;
+                index_js_5.levels.forEach((_, i) => {
+                    const a = x + 16 + i % 5 * col, b = y + 66 + Math.floor(i / 5) * 76;
+                    this.button('level:' + i, String(i + 1), a, b, col - 6, 43, i === s.index ? '#ffde81' : pale, s.unlocked(i));
+                    this.text('★'.repeat(s.scores[i]) + '☆'.repeat(3 - s.scores[i]), a + col / 2 - 3, b + 60, 14, gold);
+                });
+                this.text('过关后解锁下一站，随时回来补星。', m, y + h - 25, 15);
+            }
+            else if (s.panel === 'help') {
+                const lines = ['点两只毛球或拖动换座，按发车看结果。', '每只最多叫一次，持续 1 秒。', '兔桃第 0 秒叫，鸭梨第 1 秒自己叫。', '蛙仔、猴宝和鹦仔只听紧挨着的左邻，', '分别等 0、1、2 秒跟叫。', '狮队长和小熊都不传声。', '小熊左右任一邻座叫过就醒。', '★ 快门响起时，叫过的总数达标就过关。', '★ 拍照时仍在叫的数量达标。', '★ 完成特别任务。进度保存在本机。'];
+                lines.forEach((line, i) => this.text(line, m, y + 72 + i * 29, 15, i >= 7 ? teal : ink, w - 24));
+            }
+            else {
+                // Repaint the same frozen scene inside a clipped photo, without a second canvas.
+                c.save();
+                c.translate(x + 12, y + 62);
+                const width = w - 24, height = 116, size = Math.min(width / (s.order.length + .1), height / 1.82);
+                (0, primitives_js_2.rounded)(c, 0, 0, width, height, 12);
+                c.clip();
+                (0, art_js_1.draw)(c, 0, { width, height, base: height * .64, center: width / 2, size, order: s.order, beat: l.time, progress: 1, selected: -1, times: r.times, wake: r.wake });
+                c.restore();
+                this.text('★'.repeat(r.stars) + '☆'.repeat(3 - r.stars), m, y + 199, 25, gold);
+                this.text('累计叫过 ' + r.total + ' / ' + l.total + '　同框尖叫 ' + r.photo + ' / ' + l.photo, m, y + 228, 16);
+                this.text(s.bonus + (r.bonuses[1] ? ' ✓' : ' ×'), m, y + 250, 15, teal);
+                s.order.forEach((id, i) => {
+                    const bw = (w - 20) / s.order.length, a = x + 10 + (i + .5) * bw, t = r.times[i];
+                    this.box(a - bw / 2 + 1, y + 267, bw - 2, 45, 7, pale);
+                    this.text(index_js_5.cast[id].name, a, y + 280, 13, ink, bw - 4);
+                    this.text(id === 'b' ? (r.wake <= l.time ? '醒了' : '睡着') : t === Infinity ? '安静' : t > l.time ? '太迟' : t + ' 秒', a, y + 299, 13, teal);
+                });
+                const note = r.stars < 3 ? l.tip : s.last ? '全团共拿到 ' + s.score + ' 星' : '下一站 · ' + index_js_5.levels[s.index + 1].name;
+                this.text(s.saved ? note : '无法写入本地存储，成绩仅本次有效', m, y + 335, 14, teal, w - 20);
+                this.button('next', !r.pass ? '调整座位' : s.last ? '查看路线' : '下一关', x + 16, y + 359, w - 32, 50, red);
+                this.button('replay', '慢速回放', x + 16, y + 430, w / 2 - 22, 48);
+                this.button('retry', '再试一次', m + 6, y + 430, w / 2 - 22, 48);
+            }
+        }
+    }
+    exports.View = View;
+});
+define("packages/platform/runtime", ["require", "exports", "packages/game-core/session", "packages/game-ui/view"], function (require, exports, session_js_1, view_js_1) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.storageKey = void 0;
+    exports.start = start;
+    exports.storageKey = 'fluffy-express.v1';
+    function start(host) {
+        const game = new session_js_1.Session(host.storage);
+        const ctx = host.canvas.getContext('2d');
+        if (!ctx)
+            throw Error('缺少 2D 画布');
+        const pen = ctx, view = new view_js_1.View(pen);
+        let screen, items = [], last = host.now(), animation = 0;
+        let paused = false, queued = false, dirty = true;
+        let pointer;
+        let drag;
+        function queue() {
+            if (!queued && !paused) {
+                queued = true;
+                host.request(frame);
+            }
+        }
+        function paint() {
+            var _a;
+            pen.save();
+            pen.scale(screen.ratio, screen.ratio);
+            items = view.paint(game, screen, animation / 1000, drag);
+            pen.restore();
+            (_a = host.controls) === null || _a === void 0 ? void 0 : _a.call(host, items, game.message);
+            dirty = false;
+        }
+        function frame() {
+            queued = false;
+            if (paused)
+                return;
+            const now = host.now(), dt = Math.max(0, now - last);
+            if (dirty || dt >= (game.mode === 'ride' || drag ? 15 : 32)) {
+                last = now;
+                animation += dt;
+                game.tick(dt);
+                paint();
+            }
+            if (!game.panel && (game.mode !== 'photo' || game.elapsed < 850))
+                queue();
+        }
+        function cancel() {
+            if (drag)
+                game.selected = -1;
+            pointer = drag = undefined;
+            dirty = true;
+            queue();
+        }
+        function resize() {
+            screen = host.screen();
+            host.canvas.width = Math.round(screen.width * screen.ratio);
+            host.canvas.height = Math.round(screen.height * screen.ratio);
+            cancel();
+            paint();
+        }
+        function activate(target) {
+            if (paused || !items.some(item => item.id === target))
+                return;
+            game.act(target);
+            last = host.now();
+            paint();
+            queue();
+        }
+        function hit(x, y) {
+            var _a;
+            return (_a = items.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)) === null || _a === void 0 ? void 0 : _a.id;
+        }
+        resize();
+        return {
+            resize, activate, cancel,
+            down(id, x, y) {
+                const target = hit(x, y);
+                if (!paused && !pointer && target)
+                    pointer = { id, x, y, target };
+            },
+            move(id, x, y) {
+                if (!pointer || pointer.id !== id || !pointer.target.startsWith('seat:') || game.panel)
+                    return;
+                if (!drag && Math.hypot(x - pointer.x, y - pointer.y) < 8)
+                    return;
+                if (!drag) {
+                    const from = Number(pointer.target.slice(5));
+                    if (game.selected !== from)
+                        game.choose(from);
+                }
+                drag = [x, y];
+                dirty = true;
+                queue();
+            },
+            up(id, x, y) {
+                if (!pointer || pointer.id !== id)
+                    return;
+                const target = hit(x, y), from = pointer.target;
+                pointer = undefined;
+                if (target === from || (drag && (target === null || target === void 0 ? void 0 : target.startsWith('seat:')))) {
+                    drag = undefined;
+                    activate(target);
+                }
+                else
+                    cancel();
+            },
+            hide() { paused = true; cancel(); },
+            show() { paused = false; last = host.now(); resize(); },
+            get controls() { return items; },
+            get session() { return game; }
+        };
+    }
+});
+define("apps/web/main", ["require", "exports", "packages/platform/runtime", "packages/game-data/index"], function (require, exports, runtime_js_1, index_js_6) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    document.title = index_js_6.title;
+    const panel = document.getElementById('controls');
+    const status = document.getElementById('status');
+    let previous = '';
+    const app = (0, runtime_js_1.start)({
+        canvas: document.getElementById('sky'),
+        storage: {
+            read: () => localStorage.getItem(runtime_js_1.storageKey) || '',
+            write: data => localStorage.setItem(runtime_js_1.storageKey, data)
+        },
+        screen() {
+            const safe = getComputedStyle(document.getElementById('safe'));
+            return { width: innerWidth, height: innerHeight, ratio: Math.min(devicePixelRatio || 1, 2), top: parseFloat(safe.paddingTop) || 0, bottom: parseFloat(safe.paddingBottom) || 0 };
+        },
+        now: () => performance.now(),
+        request: fn => requestAnimationFrame(fn),
+        controls(items, message) {
+            var _a, _b;
+            if (status.textContent !== message)
+                status.textContent = message;
+            // Transparent native buttons retain keyboard focus and screen-reader labels.
+            const signature = JSON.stringify(items);
+            if (previous === signature)
+                return;
+            previous = signature;
+            const focus = (_b = (_a = document.activeElement) === null || _a === void 0 ? void 0 : _a.dataset) === null || _b === void 0 ? void 0 : _b.id;
+            panel.replaceChildren();
+            const seen = new Set();
+            for (const item of items) {
+                const button = document.createElement('button');
+                button.style.cssText = 'left:' + item.x + 'px;top:' + item.y + 'px;width:' + item.w + 'px;height:' + item.h + 'px';
+                button.dataset.id = item.id;
+                button.setAttribute('aria-label', item.id === 'help' ? '乘车指南' : item.id === 'close' ? '关闭' : item.label);
+                if (seen.has(item.id)) {
+                    button.tabIndex = -1;
+                    button.setAttribute('aria-hidden', 'true');
+                }
+                button.onclick = e => { if (e.detail === 0)
+                    app.activate(item.id); };
+                panel.append(button);
+                if (focus === item.id && !seen.has(item.id))
+                    button.focus({ preventScroll: true });
+                seen.add(item.id);
+            }
+        }
+    });
+    window.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0)
+        app.down(e.pointerId, e.clientX, e.clientY); });
+    window.addEventListener('pointermove', e => app.move(e.pointerId, e.clientX, e.clientY));
+    window.addEventListener('pointerup', e => app.up(e.pointerId, e.clientX, e.clientY));
+    window.addEventListener('pointercancel', app.cancel);
+    window.addEventListener('blur', app.cancel);
+    window.addEventListener('keydown', e => { if (e.key === 'Escape')
+        app.activate('close'); });
+    window.addEventListener('resize', app.resize);
+    document.addEventListener('visibilitychange', () => document.hidden ? app.hide() : app.show());
+});
+
+})();</script>
+</html>
